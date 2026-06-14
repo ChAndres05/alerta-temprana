@@ -1,0 +1,80 @@
+// packages/database/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -------------------------------------------------
+// 1. TABLA DE USUARIOS
+// -------------------------------------------------
+model User {
+  id          String       @id @default(uuid())
+  email       String       @unique
+  name        String
+  karma       Int          @default(0) // El sistema de reputación (estrellitas)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  
+  // Relaciones
+  reports     Report[]     // Un usuario puede crear muchos reportes
+  validations Validation[] // Un usuario puede validar muchos reportes
+}
+
+// -------------------------------------------------
+// 2. TABLA DE REPORTES (El núcleo del sistema)
+// -------------------------------------------------
+model Report {
+  id          String       @id @default(uuid())
+  type        ReportType   
+  latitude    Float        // Coordenada Y para el mapa
+  longitude   Float        // Coordenada X para el mapa
+  description String?      // Opcional por si quieren detallar algo
+  status      ReportStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  
+  // Relaciones
+  authorId    String
+  author      User         @relation(fields: [authorId], references: [id])
+  validations Validation[]
+}
+
+// -------------------------------------------------
+// 3. TABLA DE VALIDACIONES (Filtro Anti-Trolls)
+// -------------------------------------------------
+model Validation {
+  id          String   @id @default(uuid())
+  isReal      Boolean  // True = confirmo que es real, False = es mentira
+  createdAt   DateTime @default(now())
+
+  // Relaciones
+  reportId    String
+  report      Report   @relation(fields: [reportId], references: [id])
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+
+  // Regla de oro: Un usuario solo puede validar un reporte UNA vez
+  @@unique([reportId, userId]) 
+}
+
+// -------------------------------------------------
+// ENUMERADORES (Tipos estrictos)
+// -------------------------------------------------
+enum ReportType {
+  ROADBLOCK   // Bloqueo / Marcha
+  POTHOLE     // Bache / Hueco
+  TRAFFIC     // Tráfico pesado
+  DANGER      // Peligro / Robo / Cable suelto
+}
+
+enum ReportStatus {
+  PENDING     // Recién creado (Necesita confirmación)
+  VERIFIED    // Confirmado por la comunidad (Suma karma al creador)
+  DISMISSED   // Desmentido por la comunidad (Resta karma)
+  RESOLVED    // El problema ya pasó o se solucionó
+}
